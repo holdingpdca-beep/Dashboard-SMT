@@ -45,6 +45,11 @@ const ossEnabled = !!(
   (process.env.OSS_REGION || process.env.OSS_ENDPOINT)
 );
 
+// Bila true, JANGAN set ACL public-read per-objek — andalkan Bucket Policy
+// (GetObject anonim utk prefix katalog/* & barang-art/*). Set OSS_SKIP_OBJECT_ACL=true
+// setelah Bucket Policy dipasang agar upload tidak mencoba ACL yang akan ditolak.
+const ossSkipObjectAcl = process.env.OSS_SKIP_OBJECT_ACL === 'true';
+
 let ossClient = null;
 if (ossEnabled) {
   ossClient = new OSS({
@@ -93,6 +98,15 @@ async function simpanGambar(file, folder = 'katalog') {
 
   if (ossEnabled) {
     const baseHeaders = { 'Cache-Control': 'public, max-age=31536000' };
+
+    if (ossSkipObjectAcl) {
+      // Mode disarankan: bucket Private + Bucket Policy mengizinkan GetObject anonim
+      // khusus prefix katalog/* & barang-art/*. Tidak perlu (dan tidak boleh) set ACL
+      // per-objek, cukup upload biasa.
+      await ossClient.put(key, file.buffer, { mime: file.mimetype, headers: baseHeaders });
+      return `${ossPublicBase}/${key}`;
+    }
+
     try {
       // Coba set objek publik per-objek agar bisa langsung tampil di <img src>.
       await ossClient.put(key, file.buffer, {
@@ -100,14 +114,21 @@ async function simpanGambar(file, folder = 'katalog') {
         headers: { ...baseHeaders, 'x-oss-object-acl': 'public-read' },
       });
     } catch (e) {
-      // Bila bucket mengaktifkan "Block Public Access", set ACL per-objek ditolak
-      // ("Put public object acl is not allowed"). Upload ulang TANPA header ACL —
-      // objek akan mewarisi ACL bucket (idealnya bucket Private + Bucket Policy
-      // GetObject anonim utk prefix katalog/* & barang-art/* saja).
-      // L-10: HANYA tangani pesan "acl is not allowed". Error 403/AccessDenied lain
+      // Bila bucket menolak penetapan ACL publik per-objek, upload ulang TANPA header
+      // ACL — objek mewarisi ACL bucket (idealnya bucket Private + Bucket Policy
+      // GetObject anonim utk prefix katalog/* & barang-art/* saja). Pesan penolakan OSS
+      // bervariasi, antara lain:
+      //   - "Put public object acl is not allowed..."        (Block Public Access aktif)
+      //   - "You have no right to access this object because of bucket acl." (ACL privat /
+      //      RAM user tanpa izin PutObjectAcl)
+      // L-10: tetap HANYA tangani penolakan yang jelas terkait ACL. Error lain
       // (mis. kredensial salah) dibiarkan naik agar gejala aslinya tidak tertutup.
       const msg = String(e && (e.message || e.code) || '');
-      if (/acl is not allowed/i.test(msg)) {
+      const aclDenied =
+        /acl is not allowed/i.test(msg) ||
+        /because of bucket acl/i.test(msg) ||
+        /block public access/i.test(msg);
+      if (aclDenied) {
         await ossClient.put(key, file.buffer, { mime: file.mimetype, headers: baseHeaders });
       } else {
         throw e;

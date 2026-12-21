@@ -872,7 +872,7 @@ export default function BarangArt({ kategori, view = 'inventory' }) {
 
           <div>
             <label className="label">Pilih Foto (JPG, PNG, WEBP · maks 5 MB)</label>
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onPickFoto} className="input-field" />
+            <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={onPickFoto} className="input-field" />
           </div>
 
           {fotoItem?.gambar && (
