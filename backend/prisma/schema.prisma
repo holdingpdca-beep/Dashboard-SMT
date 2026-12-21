@@ -311,3 +311,50 @@ model KodeCounter {
 
   @@map("kode_counter")
 }
+
+// ════════════════════════════════════════════════════════════════════════
+//  Proteksi brute-force login berbasis IP
+//  Aturan: satu IP yang mencoba >= N identifier (NIK/email) berbeda dan
+//  masing-masing gagal >= M kali dalam jendela waktu W → IP diblokir.
+//  Semua ambang (N, M, W) diatur lewat env (lihat src/config/bruteforce.js).
+// ════════════════════════════════════════════════════════════════════════
+
+// Log append-only setiap percobaan login (berhasil/gagal) untuk audit & forensik.
+model LoginAttempt {
+  id         Int      @id @default(autoincrement())
+  ip         String   @db.VarChar(45) // mendukung IPv4 & IPv6
+  identifier String   @db.VarChar(191) // NIK/email yang dicoba (dinormalkan lowercase)
+  success    Boolean
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([ip, createdAt])
+  @@index([ip, identifier, createdAt])
+  @@map("login_attempts")
+}
+
+// Penghitung kegagalan per (IP, identifier) dalam jendela waktu berjalan.
+// Dipakai untuk evaluasi ambang blokir. Di-reset saat IP di-unblock.
+model RateLimit {
+  id            Int      @id @default(autoincrement())
+  ip            String   @db.VarChar(45)
+  identifier    String   @db.VarChar(191)
+  failureCount  Int      @default(0) @map("failure_count")
+  windowStartAt DateTime @map("window_start_at") // awal jendela berjalan
+  lastFailureAt DateTime @map("last_failure_at")
+
+  @@unique([ip, identifier], name: "ip_identifier")
+  @@index([ip])
+  @@map("rate_limits")
+}
+
+// Daftar IP yang diblokir. Dicek pada setiap request (lihat middleware/ipGuard.js).
+// Menghapus baris di sini → IP langsung bisa akses lagi; trigger DB (atau fungsi
+// unblockIp) akan mereset hitungan rate_limits milik IP tersebut.
+model BlockedIp {
+  id        Int      @id @default(autoincrement())
+  ip        String   @unique @db.VarChar(45)
+  reason    String   @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("blocked_ips")
+}

@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const path = require('path');
 const logger = require('./src/utils/logger');
+const ipGuard = require('./src/middleware/ipGuard');
 
 const authRoutes = require('./src/routes/auth');
 const itemRoutes = require('./src/routes/items');
@@ -38,8 +39,22 @@ if (isProduction && process.env.JWT_SECRET.length < 32) {
 
 const app = express();
 
-// Diperlukan agar req.ip akurat di belakang reverse proxy (Nginx)
-app.set('trust proxy', 1);
+// ── Trust proxy (penting untuk akurasi req.ip & proteksi brute-force) ──
+// X-Forwarded-For HANYA dipercaya bila request datang dari proxy tepercaya.
+// Atur lewat env TRUST_PROXY:
+//   (kosong)      → 1   : percaya 1 hop (reverse proxy langsung) — default, perilaku lama
+//   angka         → N   : percaya N hop proxy
+//   "false"       → matikan (pakai IP koneksi langsung; abaikan X-Forwarded-For)
+//   "true"        → percaya semua proxy (JANGAN dipakai di production)
+//   daftar IP/CIDR→ hanya proxy pada alamat ini yang dipercaya, contoh "127.0.0.1,10.0.0.0/8"
+function parseTrustProxy(raw) {
+  if (raw === undefined || raw === '') return 1;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
 // Parser query 'simple' → semua query param selalu string (M-02).
 // Mencegah injeksi objek filter Prisma via ?status[not]=x atau ?search[startsWith]=…
@@ -88,6 +103,10 @@ const apiLimiter = rateLimit({
   message: { success: false, message: 'Terlalu banyak permintaan, coba lagi nanti.' },
 });
 app.use('/api', apiLimiter);
+
+// ── Proteksi brute-force: tolak setiap request dari IP yang terblokir ──
+// Dicek sebelum semua route /api. Lihat src/services/bruteForce.js.
+app.use('/api', ipGuard);
 
 // ── Rate limiting ketat khusus login (brute-force protection) ──
 const loginLimiter = rateLimit({

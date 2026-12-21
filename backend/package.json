@@ -9,7 +9,9 @@
     "prisma:generate": "npx prisma generate",
     "prisma:migrate": "npx prisma migrate dev",
     "prisma:studio": "npx prisma studio",
-    "seed": "node prisma/seed.js"
+    "seed": "node prisma/seed.js",
+    "db:bf-trigger": "node prisma/applyBruteforceTrigger.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "@prisma/client": "^5.7.0",
