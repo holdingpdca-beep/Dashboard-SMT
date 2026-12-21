@@ -28,7 +28,7 @@ if [ ! -d "$BACKEND/node_modules" ]; then
 fi
 if [ ! -d "$FRONTEND/node_modules" ]; then
   echo "[frontend] npm install ..."
-  (cd "$FRONTEND" && npm install --legacy-peer-deps)
+  (cd "$FRONTEND" && npm install)
 fi
 
 # ── Bersihkan proses anak saat script dihentikan ──
