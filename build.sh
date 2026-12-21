@@ -61,7 +61,7 @@ fi
 echo ""
 echo "[3/5] Install dependency frontend ..."
 cd "$FRONTEND"
-npm install --legacy-peer-deps
+npm install
 
 echo "[4/5] Build frontend (vite build) ..."
 npm run build

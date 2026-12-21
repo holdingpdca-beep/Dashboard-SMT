@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf'
-import 'jspdf-autotable'
+import { autoTable } from 'jspdf-autotable'
 import { formatRupiah, formatDate } from './format'
 import { terbilang } from './terbilang'
 
@@ -99,7 +99,7 @@ export async function generateStrukPDF(struk) {
     formatRupiah(it.totalHarga),
   ])
 
-  doc.autoTable({
+  autoTable(doc, {
     startY: 70,
     head: [['No', 'No. SBG', 'Jenis', 'Nama Barang', 'Harga', 'PPN (1.1%)', 'Total']],
     body: tableData,

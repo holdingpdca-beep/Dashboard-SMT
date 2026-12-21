@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf'
-import 'jspdf-autotable'
+import { autoTable } from 'jspdf-autotable'
 import { formatRupiah, formatDate } from './format'
 
 const LOGO_PATHS = {
@@ -112,7 +112,7 @@ export async function generateInvoicePDF(invoice) {
     formatRupiah(item.totalHarga),
   ])
 
-  doc.autoTable({
+  autoTable(doc, {
     startY: 80,
     head: [['No', 'No. SBG', 'Jenis Barang', 'Detail Barang', 'Harga Jual', 'PPN (1.1%)', 'Total Harga']],
     body: tableData,
