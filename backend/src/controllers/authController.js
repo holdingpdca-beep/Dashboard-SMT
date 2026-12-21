@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
 const { createAuditLog } = require('../utils/audit');
 const { validatePassword, BCRYPT_COST } = require('../utils/password');
+const bruteForce = require('../services/bruteForce');
 
 // Hash dummy untuk menyamakan waktu respons ketika email tidak ada (L-03).
 // Cost HARUS sama dengan BCRYPT_COST agar waktu bcrypt.compare untuk email tak terdaftar
@@ -29,8 +30,14 @@ const login = async (req, res, next) => {
         aktivitas: `LOGIN GAGAL (${email})`,
         ipAddress: req.ip,
       });
+      // Proteksi brute-force berbasis IP: catat kegagalan & blokir IP bila ambang tercapai.
+      // Pesan tetap sama (tidak membedakan user tidak ada vs password salah) agar tak bocor enumerasi.
+      await bruteForce.recordFailure({ ip: req.ip, identifier: email });
       return res.status(401).json({ success: false, message: 'Email atau password salah' });
     }
+
+    // Login berhasil → reset deret kegagalan untuk (IP, identifier) ini.
+    await bruteForce.recordSuccess({ ip: req.ip, identifier: email });
 
     // L-03: rehash password lama yang masih memakai cost di bawah BCRYPT_COST,
     // agar waktu verifikasi login seragam (dan keamanan hash meningkat). Tidak
