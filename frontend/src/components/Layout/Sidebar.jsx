@@ -7,6 +7,10 @@ import { useAuth } from '../../contexts/AuthContext'
 const dashboardItem = { to: '/', label: 'Dashboard', icon: LayoutDashboard, exact: true }
 const katalogItem = { to: '/katalog', label: 'Katalog Emas', icon: Gem }
 
+// Fitur Katalog Emas di-HOLD sementara (disembunyikan dari menu).
+// Kode & data tetap utuh — set true kembali untuk menampilkan lagi.
+const SHOW_KATALOG_EMAS = false
+
 // Grup Elektronik — dropdown berisi Data Elektronik & Riwayat Penjualan
 const elektronikItems = [
   { to: '/elektronik', label: 'Data Elektronik', icon: Package },
@@ -132,7 +136,7 @@ export default function Sidebar({ collapsed, onToggle }) {
           <>
             {renderLink(dashboardItem)}
             <NavGroup label="Elektronik" icon={Tv} items={elektronikItems} collapsed={collapsed} />
-            {renderLink(katalogItem)}
+            {SHOW_KATALOG_EMAS && renderLink(katalogItem)}
             {showBarangArt && <NavGroup label="Barang ART" icon={Boxes} items={barangArtItems} collapsed={collapsed} />}
           </>
         )}
