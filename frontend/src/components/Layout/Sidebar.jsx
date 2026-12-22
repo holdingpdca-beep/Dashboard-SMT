@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Package, FileText, History, Users, ScrollText, LogOut, ChevronRight, ChevronDown, Gem, Boxes, Coins, Sparkles, Tv, Ship, Flame } from 'lucide-react'
+import { LayoutDashboard, Package, FileText, History, Users, ScrollText, LogOut, ChevronRight, ChevronDown, Gem, Boxes, Coins, Sparkles, Tv, Ship, Flame, Settings } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
 // Menu level atas
@@ -28,6 +28,7 @@ const barangArtItems = [
 
 const adminItems = [
   { to: '/users', label: 'Manajemen User', icon: Users, role: 'ADMIN' },
+  { to: '/pengaturan', label: 'Pengaturan', icon: Settings, role: 'ADMIN' },
   { to: '/audit', label: 'Audit Log', icon: ScrollText, role: 'SUPER_USER' },
 ]
 

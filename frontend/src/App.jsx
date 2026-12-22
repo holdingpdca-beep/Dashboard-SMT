@@ -11,6 +11,7 @@ import BarangArt from './pages/BarangArt'
 import Cukim from './pages/Cukim'
 import Users from './pages/Users'
 import AuditLog from './pages/AuditLog'
+import Pengaturan from './pages/Pengaturan'
 
 function PrivateRoute({ children }) {
   const { user, loading } = useAuth()
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="barang-art/cukim"       element={<AdminRoute><Cukim /></AdminRoute>} />
         <Route path="barang-art/history"     element={<AdminRoute><BarangArt view="history" /></AdminRoute>} />
         <Route path="users"      element={<AdminRoute><Users /></AdminRoute>} />
+        <Route path="pengaturan" element={<AdminRoute><Pengaturan /></AdminRoute>} />
         <Route path="audit"      element={<SuperRoute><AuditLog /></SuperRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -9,6 +9,7 @@ const PAGE_TITLES = {
   '/riwayat': 'Riwayat Penjualan',
   '/katalog': 'Katalog Emas',
   '/users': 'Manajemen User',
+  '/pengaturan': 'Pengaturan',
   '/audit': 'Audit Log',
 }
 
