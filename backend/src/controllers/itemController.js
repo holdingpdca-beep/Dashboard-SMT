@@ -166,6 +166,8 @@ const getItems = async (req, res, next) => {
     // Tabel Data Elektronik = stok tersedia. Default hanya BELUM_TERJUAL;
     // barang terjual pindah ke Riwayat Penjualan (kecuali diminta status lain).
     if (!req.query.status) where.status = 'BELUM_TERJUAL';
+    // Barang rusak TIDAK pernah muncul di Data Elektronik — hanya di menu Barang Rusak.
+    where.rusak = false;
 
     const [total, items] = await Promise.all([
       prisma.elektronik.count({ where }),
@@ -466,6 +468,7 @@ const importExcel = async (req, res, next) => {
 const exportExcel = async (req, res, next) => {
   try {
     const where = buildWhere(req.query, req.user.role);
+    where.rusak = false; // Export Data Elektronik tidak menyertakan barang rusak
     const items = await prisma.elektronik.findMany({ where, orderBy: { createdAt: 'desc' } });
 
     const hideCogs = !canSeeAll(req.user);
@@ -928,6 +931,139 @@ const getRiwayat = async (req, res, next) => {
   }
 };
 
+// ════════════════════════════════════════════════════════════════════════
+//  Barang Rusak
+//  Barang elektronik yang cacat/rusak dipindahkan ke daftar "Barang Rusak"
+//  (rusak = true): disembunyikan dari Data Elektronik & katalog publik, serta
+//  tidak bisa dijual. Bila sudah diperbaiki/benar, dipulihkan kembali ke Data
+//  Elektronik (rusak = false). Hanya berlaku untuk barang BELUM_TERJUAL.
+// ════════════════════════════════════════════════════════════════════════
+
+// Daftar barang rusak (paginasi + pencarian). Role non-admin tidak melihat COGS/profit.
+const getBarangRusak = async (req, res, next) => {
+  try {
+    const page = toInt(req.query.page, 1, 1, 1e9);
+    const limit = toInt(req.query.limit, 50, 1, 100);
+    const skip = (page - 1) * limit;
+
+    const where = { rusak: true };
+    if (req.query.search) {
+      const q = String(req.query.search);
+      where.OR = [
+        { nomorSbg: { contains: q } },
+        { vendor: { contains: q } },
+        { jenisBarang: { contains: q } },
+        { detailBarang: { contains: q } },
+        { keterangan: { contains: q } },
+        { keteranganRusak: { contains: q } },
+      ];
+    }
+
+    const [total, items] = await Promise.all([
+      prisma.elektronik.count({ where }),
+      prisma.elektronik.findMany({
+        where,
+        skip,
+        take: limit,
+        // Barang rusak terbaru dulu (fallback updatedAt untuk data lama tanpa tanggalRusak)
+        orderBy: [{ tanggalRusak: 'desc' }, { updatedAt: 'desc' }],
+      }),
+    ]);
+
+    const hideCogs = !canSeeAll(req.user);
+    const data = items.map(i => {
+      let withH = withHarga(i);
+      if (hideCogs) { const { cogs, profit, ...rest } = withH; withH = rest; }
+      return sanitizeCustomer(withH, req.user);
+    });
+
+    res.json({
+      success: true,
+      data,
+      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Tandai barang sebagai RUSAK → pindah ke daftar Barang Rusak.
+const markRusak = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const existing = await prisma.elektronik.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Data tidak ditemukan' });
+
+    if (existing.status === 'TERJUAL') {
+      return res.status(400).json({ success: false, message: 'Barang yang sudah terjual tidak dapat ditandai rusak' });
+    }
+    if (existing.rusak) {
+      return res.status(400).json({ success: false, message: 'Barang sudah berada di daftar Barang Rusak' });
+    }
+
+    // Cegah barang yang ada di invoice aktif dipindah ke Barang Rusak (jaga integritas invoice)
+    const diInvoice = await prisma.invoiceItem.findFirst({
+      where: { elektronikId: id, invoice: { status: { in: ['DRAFT', 'WAITING_APPROVAL', 'APPROVED', 'PRINTED'] } } },
+      include: { invoice: { select: { nomorInvoice: true } } },
+    });
+    if (diInvoice) {
+      return res.status(400).json({ success: false, message: `Barang tidak dapat dipindah karena ada di invoice aktif (${diInvoice.invoice.nomorInvoice})` });
+    }
+
+    const keteranganRusak = req.body?.keteranganRusak ? String(req.body.keteranganRusak).trim().slice(0, 1000) : null;
+
+    const updated = await prisma.elektronik.update({
+      where: { id },
+      data: { rusak: true, tanggalRusak: new Date(), keteranganRusak },
+    });
+
+    await createAuditLog({
+      userId: req.user.id,
+      namaUser: req.user.nama,
+      aktivitas: `TANDAI RUSAK — ${existing.nomorSbg}${keteranganRusak ? ` (${keteranganRusak})` : ''}`,
+      tabel: 'Elektronik',
+      dataLama: existing,
+      dataBaru: updated,
+      ipAddress: req.ip,
+    });
+
+    res.json({ success: true, message: 'Barang dipindahkan ke Barang Rusak', data: withHarga(updated) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Pulihkan barang rusak → kembali ke Data Elektronik.
+const pulihkanRusak = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const existing = await prisma.elektronik.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Data tidak ditemukan' });
+    if (!existing.rusak) {
+      return res.status(400).json({ success: false, message: 'Barang tidak berada di daftar Barang Rusak' });
+    }
+
+    const updated = await prisma.elektronik.update({
+      where: { id },
+      data: { rusak: false, tanggalRusak: null, keteranganRusak: null },
+    });
+
+    await createAuditLog({
+      userId: req.user.id,
+      namaUser: req.user.nama,
+      aktivitas: `PULIHKAN BARANG RUSAK — ${existing.nomorSbg} kembali ke Data Elektronik`,
+      tabel: 'Elektronik',
+      dataLama: existing,
+      dataBaru: updated,
+      ipAddress: req.ip,
+    });
+
+    res.json({ success: true, message: 'Barang dikembalikan ke Data Elektronik', data: withHarga(updated) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const JENIS_PEMBELI_LABEL = {
   KARYAWAN_INTERNAL: 'Karyawan Internal',
   EKSTERNAL: 'Eksternal',
@@ -1027,7 +1163,8 @@ const getPublicKatalog = async (req, res, next) => {
     const limit = toInt(req.query.limit, 24, 1, 60);
     const skip = (page - 1) * limit;
 
-    const where = { status: 'BELUM_TERJUAL' };
+    // Katalog publik: hanya barang belum terjual DAN tidak rusak.
+    const where = { status: 'BELUM_TERJUAL', rusak: false };
     if (req.query.search) {
       // M-03: pencarian publik TIDAK menyertakan `keterangan` (catatan internal
       // bisa memuat data sensitif). Hanya nama barang & jenis yang dicari.
@@ -1064,7 +1201,7 @@ const getPublicKatalog = async (req, res, next) => {
       // Daftar kategori yang tersedia (dari seluruh barang belum terjual, tanpa
       // terpengaruh filter aktif) untuk mengisi dropdown kategori di frontend.
       prisma.elektronik.findMany({
-        where: { status: 'BELUM_TERJUAL' },
+        where: { status: 'BELUM_TERJUAL', rusak: false },
         distinct: ['jenisBarang'],
         select: { jenisBarang: true },
         orderBy: { jenisBarang: 'asc' },
@@ -1099,4 +1236,4 @@ const getPublicKatalog = async (req, res, next) => {
   }
 };
 
-module.exports = { getItems, getItemById, createItem, updateItem, deleteItem, importExcel, exportExcel, getStats, getRiwayat, jualItems, voidStruk, exportRiwayat, getPublicKatalog };
+module.exports = { getItems, getItemById, createItem, updateItem, deleteItem, importExcel, exportExcel, getStats, getRiwayat, jualItems, voidStruk, exportRiwayat, getPublicKatalog, getBarangRusak, markRusak, pulihkanRusak };
