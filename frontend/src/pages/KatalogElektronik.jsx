@@ -3,6 +3,7 @@ import api from '../utils/api'
 import { formatRupiah, GRADE_COLORS } from '../utils/format'
 import { Search, RefreshCw, ChevronLeft, ChevronRight, Monitor, PackageSearch } from 'lucide-react'
 import Modal from '../components/UI/Modal'
+import WhatsappFab from '../components/WhatsappFab'
 
 const GRADE_TABS = ['', 'A', 'B', 'C', 'D']
 const PER_PAGE = 24
@@ -266,6 +267,9 @@ export default function KatalogElektronik() {
           </div>
         )}
       </Modal>
+
+      {/* Tombol WhatsApp mengambang (nomor dari Pengaturan) */}
+      <WhatsappFab />
     </div>
   )
 }

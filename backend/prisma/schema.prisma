@@ -358,3 +358,13 @@ model BlockedIp {
 
   @@map("blocked_ips")
 }
+
+// Pengaturan aplikasi (key-value). Dipakai mis. untuk nomor WhatsApp yang
+// ditampilkan di katalog publik, agar bisa diubah lewat UI tanpa deploy ulang.
+model AppSetting {
+  key       String   @id @db.VarChar(64)
+  value     String   @db.Text
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}

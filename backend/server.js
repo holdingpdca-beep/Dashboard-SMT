@@ -19,6 +19,7 @@ const cabangRoutes = require('./src/routes/cabang');
 const barangArtRoutes = require('./src/routes/barangArt');
 const cukimRoutes = require('./src/routes/cukim');
 const katalogPublikRoutes = require('./src/routes/katalogPublik');
+const pengaturanRoutes = require('./src/routes/pengaturan');
 
 // ── Validasi environment variable wajib saat startup ──
 const requiredEnv = ['DATABASE_URL', 'JWT_SECRET'];
@@ -152,6 +153,8 @@ app.use('/api/notifikasi', notifikasiRoutes);
 app.use('/api/cabang', cabangRoutes);
 app.use('/api/barang-art', barangArtRoutes);
 app.use('/api/cukim', cukimRoutes);
+// Pengaturan aplikasi: /publik (nomor WhatsApp utk katalog publik) & admin (ubah).
+app.use('/api/pengaturan', pengaturanRoutes);
 // Katalog elektronik publik — tanpa autentikasi (bisa diakses siapa saja).
 // L-07: rate-limit lebih ketat khusus endpoint publik (selain apiLimiter global),
 // karena endpoint ini menjalankan LIKE + DISTINCT atas seluruh stok tiap request.
