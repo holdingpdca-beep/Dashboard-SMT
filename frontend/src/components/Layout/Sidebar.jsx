@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Package, FileText, History, Users, ScrollText, LogOut, ChevronRight, ChevronDown, Gem, Boxes, Coins, Sparkles, Tv, Ship, Flame, Settings } from 'lucide-react'
+import { LayoutDashboard, Package, FileText, History, Users, ScrollText, LogOut, ChevronRight, ChevronDown, Gem, Boxes, Coins, Sparkles, Tv, Ship, Flame, Settings, AlertTriangle } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
 // Menu level atas
@@ -14,6 +14,7 @@ const SHOW_KATALOG_EMAS = false
 // Grup Elektronik — dropdown berisi Data Elektronik & Riwayat Penjualan
 const elektronikItems = [
   { to: '/elektronik', label: 'Data Elektronik', icon: Package },
+  { to: '/barang-rusak', label: 'Barang Rusak', icon: AlertTriangle },
   { to: '/riwayat', label: 'Riwayat Penjualan', icon: History },
 ]
 

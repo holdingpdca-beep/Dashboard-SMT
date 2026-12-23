@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { formatRupiah, formatDate, GRADE_COLORS, JENIS_PEMBELI_OPTIONS, JENIS_PEMBELI_LABELS } from '../utils/format'
 import { printStrukPDF, downloadStrukPDF } from '../utils/pdfStruk'
 import { terbilang } from '../utils/terbilang'
-import { Plus, Upload, Download, Search, Filter, RefreshCw, Edit2, Trash2, Eye, X, ChevronLeft, ChevronRight, ArrowUpDown, ShoppingCart, Printer } from 'lucide-react'
+import { Plus, Upload, Download, Search, Filter, RefreshCw, Edit2, Trash2, Eye, X, ChevronLeft, ChevronRight, ArrowUpDown, ShoppingCart, Printer, AlertTriangle } from 'lucide-react'
 
 const GRADE_OPTIONS = ['A', 'B', 'C', 'D']
 // Pilihan jenis barang (bisa pilih dari daftar atau ketik sendiri untuk yang lain)
@@ -74,6 +74,28 @@ export default function Elektronik() {
   const [jualPrices, setJualPrices] = useState({}) // { [id]: { net, total } }
   const [jualLoading, setJualLoading] = useState(false)
   const [struk, setStruk] = useState(null)
+
+  // ── Tandai Barang Rusak ──
+  const [rusakItem, setRusakItem] = useState(null)
+  const [rusakKeterangan, setRusakKeterangan] = useState('')
+  const [rusakLoading, setRusakLoading] = useState(false)
+
+  const handleMarkRusak = async () => {
+    if (!rusakItem) return
+    setRusakLoading(true)
+    try {
+      await api.post(`/items/${rusakItem.id}/rusak`, { keteranganRusak: rusakKeterangan.trim() })
+      toast.success('Barang dipindahkan ke Barang Rusak')
+      setRusakItem(null)
+      setRusakKeterangan('')
+      setSelected(prev => { const next = new Map(prev); next.delete(rusakItem.id); return next })
+      fetchItems(pagination.page)
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal menandai barang rusak')
+    } finally {
+      setRusakLoading(false)
+    }
+  }
 
   const toggleSelect = (item) => {
     setSelected(prev => {
@@ -433,6 +455,11 @@ export default function Elektronik() {
                         <Edit2 className="w-4 h-4" />
                       </button>
                       {canDelete() && (
+                        <button onClick={() => { setRusakItem(item); setRusakKeterangan('') }} className="p-1.5 rounded-lg text-brown-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors" title="Tandai Rusak">
+                          <AlertTriangle className="w-4 h-4" />
+                        </button>
+                      )}
+                      {canDelete() && (
                         <button onClick={() => handleDelete(item)} className="p-1.5 rounded-lg text-brown-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" title="Hapus">
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -785,6 +812,42 @@ export default function Elektronik() {
               <p className="mt-1 italic text-brown-600 dark:text-gold-200">
                 Terbilang: {terbilang((struk.items || []).reduce((s, i) => s + parseFloat(i.totalHarga || 0), 0))}
               </p>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Tandai Rusak */}
+      <Modal
+        isOpen={!!rusakItem}
+        onClose={() => { if (!rusakLoading) { setRusakItem(null); setRusakKeterangan('') } }}
+        title="Tandai Barang Rusak"
+        size="sm"
+        footer={
+          <>
+            <button onClick={() => { setRusakItem(null); setRusakKeterangan('') }} disabled={rusakLoading} className="btn-outline">Batal</button>
+            <button onClick={handleMarkRusak} disabled={rusakLoading} className="btn-primary flex items-center gap-2 bg-orange-600 hover:bg-orange-700 border-orange-600">
+              <AlertTriangle className="w-4 h-4" /> {rusakLoading ? 'Memproses...' : 'Pindah ke Barang Rusak'}
+            </button>
+          </>
+        }
+      >
+        {rusakItem && (
+          <div className="space-y-3">
+            <div className="rounded-lg bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 p-3 text-sm text-brown-700 dark:text-brown-300">
+              Barang <strong>{rusakItem.nomorSbg}</strong> ({rusakItem.detailBarang}) akan dipindahkan ke
+              <strong> Barang Rusak</strong>, disembunyikan dari Data Elektronik &amp; katalog, dan tidak dapat dijual.
+              Bisa dipulihkan kembali kapan saja.
+            </div>
+            <div>
+              <label className="label">Keterangan Rusak <span className="text-brown-400 font-normal">(opsional)</span></label>
+              <textarea
+                value={rusakKeterangan}
+                onChange={e => setRusakKeterangan(e.target.value)}
+                className="input-field"
+                rows={3}
+                placeholder="Contoh: layar pecah / tidak menyala / baterai rusak"
+              />
             </div>
           </div>
         )}

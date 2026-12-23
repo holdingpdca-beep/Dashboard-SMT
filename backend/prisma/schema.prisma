@@ -57,6 +57,13 @@ model Elektronik {
   totalHarga       Decimal?      @map("total_harga") @db.Decimal(15, 2)
   profit           Decimal?      @db.Decimal(15, 2)
   status           StatusBarang  @default(BELUM_TERJUAL)
+  // ── Barang Rusak ──
+  // rusak = true → barang cacat/rusak; disembunyikan dari Data Elektronik &
+  // katalog publik, hanya muncul di menu "Barang Rusak". Bisa dipulihkan lagi
+  // ke Data Elektronik (rusak = false).
+  rusak            Boolean       @default(false)
+  tanggalRusak     DateTime?     @map("tanggal_rusak")
+  keteranganRusak  String?       @map("keterangan_rusak") @db.Text
   perusahaan       Perusahaan    @default(SERBA_MAS)
   tanggalLelang    DateTime?     @map("tanggal_lelang")
   tanggalMasuk     DateTime      @default(now()) @map("tanggal_masuk")
@@ -75,6 +82,7 @@ model Elektronik {
   invoiceItems     InvoiceItem[]
 
   @@index([status])
+  @@index([rusak])
   @@index([perusahaan])
   @@index([grade])
   @@index([tanggalMasuk])
