@@ -1,8 +1,12 @@
 const prisma = require('../utils/prisma');
 const { createAuditLog } = require('../utils/audit');
 const { toInt } = require('../utils/query');
-const { simpanGambar, hapusGambar: hapusFileGambar } = require('../utils/storage');
+const { simpanGambar, hapusGambar: hapusFileGambar, signedGambarUrl } = require('../utils/storage');
 const XLSX = require('xlsx');
+
+// Lampirkan URL gambar siap pakai ke sebuah item: foto OSS → signed URL
+// (ber-parameter OSSAccessKeyId, Expires, Signature), foto lokal apa adanya.
+const withGambarUrl = (item) => (item ? { ...item, gambar: signedGambarUrl(item.gambar) } : item);
 
 const MAX_IMPORT_ROWS = 2000; // Batas baris import Excel sekali proses (L-02)
 
@@ -154,7 +158,7 @@ const getItems = async (req, res, next) => {
 
     res.json({
       success: true,
-      data: items,
+      data: items.map(withGambarUrl),
       summary: { totalAktif, totalEksport, totalTerjual, totalDilebur },
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
@@ -167,7 +171,7 @@ const getItemById = async (req, res, next) => {
   try {
     const item = await prisma.barangArt.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!item) return res.status(404).json({ success: false, message: 'Data tidak ditemukan' });
-    res.json({ success: true, data: item });
+    res.json({ success: true, data: withGambarUrl(item) });
   } catch (err) {
     next(err);
   }
@@ -227,7 +231,7 @@ const createItem = async (req, res, next) => {
       tabel: 'BarangArt', dataBaru: item, ipAddress: req.ip,
     });
 
-    res.status(201).json({ success: true, message: item.kodeBarang ? `Data ditambahkan — Kode ${item.kodeBarang}` : 'Data perhiasan ditambahkan', data: item });
+    res.status(201).json({ success: true, message: item.kodeBarang ? `Data ditambahkan — Kode ${item.kodeBarang}` : 'Data perhiasan ditambahkan', data: withGambarUrl(item) });
   } catch (err) {
     next(err);
   }
@@ -271,7 +275,7 @@ const updateItem = async (req, res, next) => {
       tabel: 'BarangArt', dataLama: existing, dataBaru: updated, ipAddress: req.ip,
     });
 
-    res.json({ success: true, message: 'Data berhasil diperbarui', data: updated });
+    res.json({ success: true, message: 'Data berhasil diperbarui', data: withGambarUrl(updated) });
   } catch (err) {
     next(err);
   }
@@ -531,7 +535,7 @@ const revertToAktif = async (req, res, next) => {
       tabel: 'BarangArt', dataLama: existing, dataBaru: updated, ipAddress: req.ip,
     });
 
-    res.json({ success: true, message: 'Barang dikembalikan ke daftar aktif', data: updated });
+    res.json({ success: true, message: 'Barang dikembalikan ke daftar aktif', data: withGambarUrl(updated) });
   } catch (err) {
     if (err.status === 400 || err.status === 409) return res.status(err.status).json({ success: false, message: err.message });
     next(err);
@@ -563,7 +567,7 @@ const uploadGambar = async (req, res, next) => {
       tabel: 'BarangArt', ipAddress: req.ip,
     });
 
-    res.json({ success: true, message: 'Foto berhasil diunggah', data: updated });
+    res.json({ success: true, message: 'Foto berhasil diunggah', data: withGambarUrl(updated) });
   } catch (err) {
     next(err);
   }
