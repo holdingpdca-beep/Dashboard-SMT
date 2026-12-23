@@ -73,7 +73,39 @@ const ossPublicBase =
     ? process.env.OSS_ENDPOINT.replace('https://', `https://${process.env.OSS_BUCKET}.`)
     : null);
 
+// Masa berlaku signed URL gambar OSS (detik). Default 1 jam. Minimal 60 detik.
+// Atur lewat env OSS_SIGNED_URL_EXPIRES bila ingin lebih lama (mis. 86400 = 1 hari).
+const OSS_SIGNED_URL_EXPIRES = Math.max(60, parseInt(process.env.OSS_SIGNED_URL_EXPIRES, 10) || 3600);
+
 const LOCAL_ROOT = path.join(__dirname, '../..');
+
+/**
+ * Ubah nilai kolom `gambar` (dari DB) menjadi URL yang bisa diakses browser.
+ * - Gambar OSS (bucket private): kembalikan SIGNED URL yang menyertakan parameter
+ *   OSSAccessKeyId, Expires, dan Signature, sehingga foto tetap bisa ditampilkan
+ *   walau bucket tidak publik (tanpa perlu Bucket Policy GetObject anonim).
+ * - Gambar lokal (/uploads/...) atau nilai lain: dikembalikan apa adanya
+ *   (di-serve oleh express static).
+ *
+ * Sinkron (ali-oss signatureUrl bersifat sinkron) & tidak pernah melempar error:
+ * bila gagal menandatangani, nilai asli dikembalikan agar respons tetap jalan.
+ * @param {string|null|undefined} gambar - nilai kolom gambar dari DB
+ * @returns {string|null|undefined} URL siap pakai untuk <img src>
+ */
+function signedGambarUrl(gambar) {
+  if (!gambar || typeof gambar !== 'string') return gambar;
+  // Hanya tanda tangani objek OSS milik kita (URL diawali base publik OSS).
+  if (!ossClient || !ossPublicBase || !gambar.startsWith(ossPublicBase + '/')) return gambar;
+  try {
+    const key = gambar.slice(ossPublicBase.length + 1); // buang "base/"
+    if (!key || key.includes('..')) return gambar;
+    // Hasilkan URL bertanda tangan sementara: ...?OSSAccessKeyId=...&Expires=...&Signature=...
+    return ossClient.signatureUrl(key, { expires: OSS_SIGNED_URL_EXPIRES });
+  } catch (err) {
+    logger.error(`Gagal membuat signed URL untuk "${gambar}": ${err.message}`);
+    return gambar;
+  }
+}
 
 /**
  * Simpan file gambar (buffer dari multer memoryStorage).
@@ -179,4 +211,4 @@ async function hapusGambar(gambar) {
   }
 }
 
-module.exports = { simpanGambar, hapusGambar, ossEnabled, IMAGE_TYPES };
+module.exports = { simpanGambar, hapusGambar, signedGambarUrl, ossEnabled, IMAGE_TYPES };
